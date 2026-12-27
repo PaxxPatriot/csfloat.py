@@ -53,7 +53,9 @@ class HTTPClient:
         proxy: Optional[str] = None,
         proxy_auth: Optional[aiohttp.BasicAuth] = None,
     ) -> None:
-        self.__session = aiohttp.ClientSession()
+        # Session is created lazily inside a running event loop so Client()
+        # can be instantiated before asyncio.run(...).
+        self.__session: Optional[aiohttp.ClientSession] = None
         self.api_key = None
         self.proxy: Optional[str] = proxy
         self.proxy_auth: Optional[aiohttp.BasicAuth] = proxy_auth
@@ -64,9 +66,19 @@ class HTTPClient:
     def set_api_key(self, api_key: str) -> None:
         self.api_key = api_key
 
+    def _ensure_session(self) -> aiohttp.ClientSession:
+        if self.__session is None or self.__session.closed:
+            self.__session = aiohttp.ClientSession()
+        return self.__session
+
     async def close(self) -> None:
-        if self.__session:
-            await self.__session.close()
+        session = self.__session
+        self.__session = None
+        if session is not None and not session.closed:
+            await session.close()
+
+    async def start_session(self) -> None:
+        self._ensure_session()
 
     async def request(
         self,
@@ -90,7 +102,9 @@ class HTTPClient:
         if params:
             kwargs["params"] = params
 
-        async with self.__session.request(method, url, **kwargs) as response:
+        session = self._ensure_session()
+
+        async with session.request(method, url, **kwargs) as response:
             for _ in range(2):
                 _log.info(f"{method} {url} with {kwargs} has returned {response.status}")
 
