@@ -32,7 +32,7 @@ import aiohttp
 
 from csfloat import __version__
 
-from .errors import BadRequest, Forbidden, HTTPException, InternalServerError, NotFound, Unauthorized
+from .errors import BadRequest, Forbidden, HTTPException, InternalServerError, NotFound, RateLimited, Unauthorized
 
 _log = logging.getLogger(__name__)
 
@@ -90,9 +90,14 @@ class HTTPClient:
         if params:
             kwargs["params"] = params
 
-        async with self.__session.request(method, url, **kwargs) as response:
-            for _ in range(2):
-                _log.info(f"{method} {url} with {kwargs} has returned {response.status}")
+        for tries in range(5):
+            async with self.__session.request(method, url, **kwargs) as response:
+                log_kwargs = dict(kwargs)
+                log_headers = dict(headers)
+                if "Authorization" in log_headers:
+                    log_headers["Authorization"] = "[redacted]"
+                log_kwargs["headers"] = log_headers
+                _log.info(f"{method} {url} with {log_kwargs} has returned {response.status}")
 
                 data = await response.json()
 
@@ -117,6 +122,10 @@ class HTTPClient:
                     ratelimit_reset = response.headers.get("X-Ratelimit-Reset")
                     if ratelimit_reset is not None:
                         wait_time = int(ratelimit_reset) - int(time.time())
+                    if wait_time < 0:
+                        wait_time = 0
+                    if tries == 4:
+                        raise RateLimited(response, data, wait_time)
                     _log.info(f"{method} {url} is getting rate-limited, retry after {wait_time} seconds")
                     await asyncio.sleep(wait_time)
                     continue
