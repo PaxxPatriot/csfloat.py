@@ -24,6 +24,7 @@ SOFTWARE.
 
 import datetime
 from typing import Any, Dict, List, Optional
+
 from .enums import Rarity
 
 __all__ = (
@@ -114,17 +115,17 @@ class Reference:
     @property
     def base_price(self) -> float:
         """:class:`float`: Returns the base price of the reference."""
-        return self._base_price / 100
+        return (self._base_price or 0) / 100
 
     @property
     def predicted_price(self) -> float:
         """:class:`float`: Returns the predicted price of the reference."""
-        return self._predicted_price / 100
+        return (self._predicted_price or 0) / 100
 
     @property
     def quantity(self) -> int:
         """:class:`int`: Returns the quantity of the reference."""
-        return self._quantity
+        return self._quantity or 0
 
     @property
     def last_updated(self) -> datetime.datetime:
@@ -212,7 +213,7 @@ class Sticker:
     def __init__(self, *, data: Dict[str, Any]) -> None:
         self._sticker_id = data.get("stickerId")
         self._slot = data.get("slot")
-        self._wear = data.get("wear", 1.0) 
+        self._wear = data.get("wear", 1.0)
         self._icon_url = data.get("icon_url")
         self._name = data.get("name")
         self._reference = data.get("reference")
