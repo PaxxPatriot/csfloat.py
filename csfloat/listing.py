@@ -23,7 +23,7 @@ SOFTWARE.
 """
 
 import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .enums import ListingType
 from .item import Item, Reference
@@ -33,7 +33,28 @@ __all__ = (
     "TopBid",
     "AuctionDetails",
     "Listing",
+    "ListingsPage",
+    "parse_listings_response",
 )
+
+
+def parse_listings_response(data: Any) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    """Normalize GET /listings payloads.
+
+    Current CSFloat responses are ``{"data": [...], "cursor": "..."}``. Older
+    documentation examples show a bare JSON array of listings.
+    """
+    if isinstance(data, list):
+        return data, None
+
+    if isinstance(data, dict):
+        listings = data.get("data")
+        if listings is None:
+            listings = data.get("listings", [])
+        cursor = data.get("cursor")
+        return list(listings or []), cursor
+
+    return [], None
 
 
 class TopBid:
@@ -196,17 +217,17 @@ class Listing:
     @property
     def seller(self) -> User:
         """Returns the seller of the item."""
-        return User(data=self._seller)
+        return User(data=self._seller or {})
 
     @property
     def reference(self) -> Reference:
         """Returns the reference of the item."""
-        return Reference(data=self._reference)
+        return Reference(data=self._reference or {})
 
     @property
     def item(self) -> Item:
         """Returns the item."""
-        return Item(data=self._item)
+        return Item(data=self._item or {})
 
     @property
     def is_seller(self) -> bool:
@@ -237,3 +258,35 @@ class Listing:
     def auction_details(self) -> Optional[AuctionDetails]:
         """:class:`AuctionDetails`: Returns the details of the auction, if the listing is an auction."""
         return AuctionDetails(data=self._auction_details) if self._auction_details else None
+
+
+class ListingsPage:
+    """Represents one page of listings returned by GET /listings."""
+
+    __slots__ = (
+        "_listings",
+        "_cursor",
+    )
+
+    def __init__(self, *, listings: List[Listing], cursor: Optional[str] = None) -> None:
+        self._listings = listings
+        self._cursor = cursor
+
+    def __repr__(self) -> str:
+        return f"ListingsPage(listings={self._listings!r}, cursor={self._cursor!r})"
+
+    def __iter__(self):
+        return iter(self._listings)
+
+    def __len__(self) -> int:
+        return len(self._listings)
+
+    @property
+    def listings(self) -> List[Listing]:
+        """List[:class:`Listing`]: Returns the listings on this page."""
+        return self._listings
+
+    @property
+    def cursor(self) -> Optional[str]:
+        """Optional[:class:`str`]: Returns the opaque cursor for the next page, if any."""
+        return self._cursor

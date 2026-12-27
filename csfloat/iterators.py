@@ -26,7 +26,7 @@ import asyncio
 from typing import Any, Callable, Coroutine, Dict, List, Optional, Union
 
 from .errors import BadRequest
-from .listing import Listing
+from .listing import Listing, parse_listings_response
 
 
 class ListingAsyncIterator:
@@ -35,16 +35,22 @@ class ListingAsyncIterator:
         getter: Callable[..., Coroutine[Any, Any, Any]],
         limit: Optional[int] = None,
         pagination_token: int = 0,
-        **kwargs: Dict[str, Any],
+        cursor: Optional[str] = None,
+        **kwargs: Any,
     ) -> None:
         self.limit = limit
         self.has_more = True
         self.getter = getter
-        self.kwargs = kwargs
+        self.kwargs = dict(kwargs)
+        if limit is not None and "limit" not in self.kwargs:
+            self.kwargs["limit"] = limit
 
         self.listings: asyncio.Queue[Listing] = asyncio.Queue()
         self.pagination_token = pagination_token
         self.next_token = pagination_token + 1
+        self.cursor = cursor or self.kwargs.get("cursor")
+        self._use_cursor = self.cursor is not None
+        self._seen_cursor_response = False
 
     async def __anext__(self):
         try:
@@ -71,16 +77,37 @@ class ListingAsyncIterator:
         if not self.has_more:
             raise StopAsyncIteration
 
-        self.kwargs["page"] = self.pagination_token
+        params = dict(self.kwargs)
+        if self._use_cursor:
+            if self.cursor:
+                params["cursor"] = self.cursor
+            params.pop("page", None)
+        else:
+            params["page"] = self.pagination_token
+
         try:
-            data: Dict[str, Any] = await self.getter(params=self.kwargs)
-            listings = data["data"]
+            data: Union[Dict[str, Any], List[Dict[str, Any]]] = await self.getter(params=params)
+            listings, cursor = parse_listings_response(data)
         except BadRequest:
             self.has_more = False
             return
 
-        for l in reversed(listings):
-            self.listings.put_nowait(Listing(data=l))
+        if not listings:
+            self.has_more = False
+            return
+
+        for listing in reversed(listings):
+            self.listings.put_nowait(Listing(data=listing))
+
+        if cursor:
+            self._use_cursor = True
+            self._seen_cursor_response = True
+            self.cursor = cursor
+            return
+
+        if isinstance(data, list) or self._seen_cursor_response:
+            self.has_more = False
+            return
 
         self.pagination_token = self.next_token
         self.next_token = self.pagination_token + 1

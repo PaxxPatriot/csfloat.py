@@ -122,19 +122,19 @@ class HTTPClient:
                     continue
                 raise HTTPException(response, data)
 
-    async def get_all_listings(self, **parameters: Any) -> List[Dict[str, Any]]:
+    async def get_all_listings(self, **parameters: Any) -> Any:
         return await self.request(Route("GET", "/listings"), **parameters)
 
-    async def get_listing(self, item_id: int) -> Dict[str, Any]:
+    async def get_listing(self, item_id: int | str) -> Dict[str, Any]:
         return await self.request(Route("GET", f"/listings/{item_id}"))
 
     async def list_item(self, parameters: Dict) -> List[Dict[str, Any]]:
         return await self.request(Route("POST", "/listings"), json=parameters)
 
-    async def get_user(self, user_id: int) -> Dict[str, Any]:
+    async def get_user(self, user_id: int | str) -> Dict[str, Any]:
         return await self.request(Route("GET", f"/users/{user_id}"))
 
-    async def get_user_stall(self, user_id: int, **parameters: Any) -> List[Dict[str, Any]]:
+    async def get_user_stall(self, user_id: int | str, **parameters: Any) -> Any:
         return await self.request(Route("GET", f"/users/{user_id}/stall"), **parameters)
 
     # Undocumented endpoints (only usable with an API key)
@@ -144,5 +144,5 @@ class HTTPClient:
     async def get_inventory(self) -> List[Dict[str, Any]]:
         return await self.request(Route("GET", "/me/inventory"))
 
-    async def unlist_item(self, listing_id: int) -> Dict[str, str]:
+    async def unlist_item(self, listing_id: int | str) -> Dict[str, str]:
         return await self.request(Route("DELETE", f"/listings/{listing_id}"))
